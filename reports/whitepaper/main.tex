@@ -1,0 +1,255 @@
+\documentclass[10pt,letterpaper]{article}
+\usepackage[margin=0.79in,headheight=15pt,headsep=0.25in,footskip=0.35in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,microtype}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx,booktabs,tabularx,array}
+\usepackage{float}
+\usepackage[font=small,labelfont=bf,skip=4pt]{caption}
+\usepackage[dvipsnames]{xcolor}
+\usepackage{fancyhdr}
+\usepackage{enumitem}
+\usepackage[colorlinks=true,linkcolor=MidnightBlue,citecolor=MidnightBlue,urlcolor=MidnightBlue]{hyperref}
+\definecolor{badlands}{HTML}{173F53}
+\definecolor{copper}{HTML}{AB7047}
+\definecolor{muted}{HTML}{56707D}
+\definecolor{pale}{HTML}{EAF1F4}
+\hypersetup{pdftitle={Improving Bakken Oil Production Forecasts with Machine Learning},pdfauthor={Daniel Lonneman},pdfsubject={Badlands Analytics technical white paper}}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\footnotesize\color{badlands}\textsc{Badlands Analytics}}
+\fancyhead[R]{\footnotesize\color{muted}Bakken production forecasting}
+\fancyfoot[L]{\footnotesize\color{muted}December 2026 \textbar{} Lock ID fafc35c271c1}
+\fancyfoot[C]{\footnotesize\color{muted}\href{https://badlandsanalytics.com}{badlandsanalytics.com}}
+\fancyfoot[R]{\footnotesize\color{muted}\thepage}
+\renewcommand{\headrulewidth}{0.3pt}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{3.7pt}
+\setlist[itemize]{leftmargin=1.3em,itemsep=1pt,topsep=2pt}
+\captionsetup{width=.98\linewidth}
+\newcommand{\sect}[1]{\section{#1}}
+\newcommand{\bbl}{\,\mathrm{bbl}}
+\newcommand{\mcf}{\,\mathrm{Mcf}}
+\newcommand{\smallhead}[1]{\vspace{2pt}{\color{badlands}\bfseries #1}\quad}
+\begin{document}
+\thispagestyle{empty}
+\vspace*{0.35in}
+{\sffamily\color{badlands}\Large\bfseries BADLANDS\hspace{0.35em}{\color{copper}\rule{1.1pt}{17pt}}\hspace{0.35em}ANALYTICS\par}
+\vspace{0.27in}
+{\color{copper}\rule{\linewidth}{1.5pt}\par}
+\vspace{0.31in}
+{\sffamily\fontsize{30}{34}\selectfont\bfseries\color{badlands}Improving Bakken Oil\\Production Forecasts\\with Machine Learning\par}
+\vspace{0.25in}
+{\sffamily\fontsize{14}{18}\selectfont\color{muted}A Comparative Evaluation of Traditional Decline Curve Analysis and Gradient-Boosted Models\par}
+\vspace{0.38in}
+{\sffamily\normalsize\bfseries Daniel Lonneman, M.S. Data Science\par}
+{\sffamily\small Badlands Analytics \textbar{} \href{https://badlandsanalytics.com}{badlandsanalytics.com}\par}
+{\sffamily\small December 2026\par}
+\vspace{0.35in}
+\colorbox{pale}{\parbox{\dimexpr\linewidth-2\fboxsep}{\textbf{Research scope.} Existing-well, exact \texttt{BAKKEN}-pool oil production; cumulative 3-, 6-, and 12-month forecasts; chronological validation and held-out 2024--2025 testing. The findings are retrospective and conditional on complete observed target windows.}}
+\vspace{0.28in}
+\begin{abstract}
+Monthly well production is variable and frequently interrupted, creating a difficult forecasting problem for operating decisions. This study compares four conventional forecasting baselines with direct and exponential-residual XGBoost models using 128 North Dakota Department of Mineral Resources (DMR) workbooks from May 2015 through December 2025. An inception-like analytical cohort contains 4,322 wells whose first \emph{observed} eligible Oil-sheet record carries the exact \texttt{BAKKEN} pool label. Features are constructed through each forecast origin; complete future windows are evaluated on identical origins within each horizon. Validation selected direct XGBoost at 3 and 6 months and a hybrid residual model at 12 months before the held-out test was scored. In 2024--2025, their mean absolute errors were 2,334, 4,227, and 7,599 barrels, respectively---35.1\%, 44.3\%, and 55.4\% below the exponential decline baseline. Paired confidence intervals favor the selected models, although errors remain substantial for zero-production origins and some older wells. Historical workbook revisions, an assumed reporting lag, incomplete early histories, and complete-window selection preclude treating this as a prospective operating trial.
+\end{abstract}
+\vfill
+{\small\color{muted}Evidence base: project reports, frozen evaluation protocol, saved metrics and public DMR documentation. Reproducibility ID: evaluation-lock SHA-256 \texttt{fafc35c271c1}. This is a retrospective study; economic effects require separate analysis.}
+\clearpage
+
+\sect{Introduction}
+Forecasts of existing wells inform production planning, surveillance, and aggregate volume expectations. Bakken wells often decline steeply early in their observed histories, while shut-ins, restarts, and reporting disruptions can break smooth decline patterns. A decline equation fitted to recent rates offers a transparent engineering benchmark; a model using lagged measurements and operating context may capture additional structure. The research question is whether gradient-boosted models improve cumulative short- and medium-horizon oil forecasts relative to conventional decline analysis on the \emph{same} eligible well-month origins.
+
+The experiment follows one well through multiple calendar origins, so it tests later periods of known wells rather than transfer to wholly unseen wells. The principal outcome is cumulative oil over 3, 6, or 12 full calendar months after an assumed reporting delay. Production is measured in barrels (bbl); gas in thousand cubic feet (Mcf). DMR's monthly reports and reporting forms establish the public source and units \cite{dmrindex,dmrform5,dmrform5b}. Project audits and the final evaluation files provide the study-specific evidence \cite{badlands2026}.
+
+\sect{Data sources and quality}
+\subsection*{Coverage, provenance, and schema}
+The project attempted January 2015--December 2025 at the reported DMR workbook URL pattern. January--April 2015 returned HTTP 404; the 128 available workbooks cover May 2015--December 2025. Original files remain byte-preserved with source URL, retrieval timestamp, and SHA-256 provenance. Month-by-month normalization produced 2,378,235 year-partitioned silver Parquet rows, reconciled to worksheet row counts and volume totals. Both \texttt{Oil} and \texttt{SkimmedCrudeRecovery} sheets have the same 21 source columns over the period, although some cell types vary. The recovery sheet is excluded from this well-level oil study. Gas appears as a field in Oil-sheet rows; the source workbooks contain no separate Gas sheet. DMR Form 5 labels oil, water, and runs in barrels; Form 5B labels gas in Mcf \cite{dmrform5,dmrform5b}.
+
+The silver layer retains API and FileNo as strings, one row per source worksheet row, and explicit workbook, sheet, and Excel row lineage. Literal missing markers are typed null while numeric zero remains zero. There is no imputation, pool aggregation, or measurement correction. The exact \texttt{BAKKEN} pool is a report classification, not proof of reservoir completion: records labeled \texttt{BAKKEN/THREE FORKS} are separate, and a \texttt{BAKKEN} label alone cannot certify geological formation.
+
+\subsection*{Analytical population and duplicate resolution}
+Table~\ref{tab:population} compresses the sequential population audit. Across all pools, 68 repeated API--month--pool groups have matching business values and three differ in \texttt{Runs} under \texttt{CONFIDENTIAL}. The 25 repeated \texttt{BAKKEN} groups are exact duplicates. The analysis keeps the lowest Excel row for an exact repeat and quarantines conflicting groups; the original silver rows remain intact. A well is eligible when its first observed Bakken Oil-sheet month is in 2016 or later, has positive oil and producing days, and no earlier Oil-sheet record in another pool. Invalid oil/days and positive-volume, zero-day rows are set aside from rate and forecast-origin calculations.
+
+\begin{table}[H]\centering\small
+\caption{Sequential population selection. Counts refer to records and distinct API values after each stage; rows are not added across stages. Source: \texttt{reports/production\_behavior\_analysis.md}.}\label{tab:population}
+\begin{tabular}{@{}p{3.55in}rr@{}}\toprule
+Criterion & Records & APIs \\ \midrule
+All silver sheets & 2,378,235 & 24,367 \\
+Oil sheet; pool exactly \texttt{BAKKEN} & 1,869,564 & 19,319 \\
+Exact duplicates collapsed; valid oil/days; zero-day positive set aside & 1,867,382 & 19,317 \\
+First Bakken observation in 2016 or later & 531,233 & 8,682 \\
+Positive oil and days in first Bakken row & 465,442 & 7,330 \\
+No earlier Oil-sheet pool record & 286,206 & 4,322 \\ \bottomrule
+\end{tabular}
+\end{table}
+
+The 4,322-well group is an inception-\emph{like} cohort. The observation window begins in May 2015, and even a post-2015 first record need not be a well's first-ever production. We therefore call age \emph{months since first observed positive Bakken oil}, not verified well age. The criteria intentionally reduce left censoring but exclude some continuing wells and pool transitions.
+
+
+\sect{Exploratory analysis}
+Figure~\ref{fig:age} shows calendar-day oil rates by observed age. The rate uses monthly barrels divided by all calendar days, not reported producing days, so a shut-in portion of a month depresses the rate. Age zero may be a partial first month. Among 4,322 wells observed at age zero, median oil is 207.8 bbl/day; the median reaches 429.8 at age 6 (4,188 observed), 222.7 at age 12 (4,110), and 69.0 at age 36 (3,294). The nonmonotone start reflects partial months and cohort composition, so it should not be read as a representative single-well trajectory. The P10--P90 band shows large cross-well dispersion.
+
+\begin{figure}[H]\centering
+\includegraphics[width=.84\linewidth]{figures/production_age_curve.pdf}
+\caption{Observed Bakken Oil-sheet production by months since first positive \emph{observed} oil. The line is the cross-sectional median and shading is P10--P90, in barrels per calendar day. Missing calendar months are excluded from percentiles; reported zero oil remains zero. Sample size declines from 4,322 at age 0 to 2,522 at age 60. Vector figure generated from \texttt{reports/production\_behavior\_age\_curve.csv}.}\label{fig:age}
+\end{figure}
+
+Using mean rates at observed ages 1--3 as each well's baseline, the median relative decline is 37.0\% at age 6 (3,793 wells), 67.1\% at age 12 (3,708), 83.0\% at age 24 (3,381), and 88.9\% at age 36 (2,924). These are complete observation subsets and not a universal decline profile. The first 12 observed valid months also vary by first-positive year: median cumulative production rises from 103,899 bbl for the 2016 cohort (390 wells) to 178,169 bbl for the 2022 cohort (409 wells), with different well and reporting mixes. These descriptive cohort differences are not causal estimates of completion or operating changes.
+
+The 4,322-well calendar spine contains 1,467 absent months, 17,652 reported-zero months, and 181 flagged positive-volume/zero-day months. A missing workbook row cannot be equated with a reported zero or a verified shut-in. Interruptions and recovery complicate pure decline fits: the primary analysis retains reported zeros as observations and marks absent or invalid months separately. The project report also documents gas-to-oil ratio, water cut, cumulative oil, and operator variation. Ratios require valid positive denominators; operator comparisons are confounded by observed age and cohort composition and receive no causal interpretation here.
+
+
+\sect{Forecasting methodology}
+\subsection*{Point-in-time design and targets}
+An origin is a valid, observed well-month in the selected Bakken Oil-sheet population. Historical features use only origin and earlier calendar months: observed age; lagged oil, gas, water and producing days; trailing 3-, 6-, and 12-month statistics and valid-month counts; cumulative observed oil; historical declines; gas-to-oil and water ratios; interruptions; and field, operator, county, and origin calendar information. Exact-calendar lags are null after absent months. Ratios guard zero and missing denominators. Neither API/FileNo nor any future-derived variable, target completeness indicator, eventual history length, or future operating outcome enters XGBoost.
+
+The assumed issue date is origin month-end plus 45 days; the target begins in the first \emph{full} calendar month after that date. If $s(i)$ is that first month and $H\in\{3,6,12\}$, the cumulative target is
+\begin{equation}
+Y_{i,H}=\sum_{k=0}^{H-1} O_{i,s(i)+k},\qquad
+\text{defined only when all }H\text{ monthly Oil records are valid and observed.}
+\label{eq:target}
+\end{equation}
+Here $O$ is reported oil in barrels; a reported zero contributes zero. An absent or invalid month makes the evaluation target unavailable. This complete-window rule improves comparability but may select continuously reporting wells. DMR describes report release as generally about one month and 15 days after month-end, supporting the delay as a planning approximation rather than a historical issue timestamp for every file \cite{dmrindex}.
+
+\subsection*{Chronology and evaluation protocol}
+Splits are assigned by the \emph{entire target window}: train through December 2022, validation in calendar 2023, and final test in calendar 2024--2025. Windows crossing a boundary are excluded. For XGBoost fitting, train labels must also be notionally available before 15 December 2022, the earliest validation issue date. The same API can appear at later origins in another split; all comparisons use identical complete origin keys within horizon. Validation selects hyperparameters and the primary approach. Before any test outcome was scored, a JSON lock fixed the model files, feature and evaluation code, rules, uncertainty settings, and input checksums. The final evaluation verified those hashes and made no test-based model changes.
+
+\begin{table}[H]\centering\small
+\caption{Complete target origins by chronological split (train values are gold-layer counts before the additional XGBoost label-availability restriction). Test coverage is complete origins divided by candidate test origins.}\label{tab:splits}
+\begin{tabular}{@{}rrrrrr@{}}\toprule
+Horizon & Train & Validation & Test & Test wells & Test coverage \\ \midrule
+3 months & 129,275 & 33,852 & 87,288 & 4,222 & 99.67\% \\
+6 months & 119,997 & 23,269 & 74,536 & 4,169 & 99.37\% \\
+12 months & 102,294 & 3,210 & 49,675 & 4,035 & 98.76\% \\ \bottomrule
+\end{tabular}
+\end{table}
+
+Within the test split, incomplete windows exclude 290, 475, and 622 candidate origins at 3, 6, and 12 months, respectively. These combine absent and invalid target months; they are not treated as zero production. The 12-month validation count is narrow because a full 2023 target requires an origin near late 2022.
+
+
+\sect{Traditional forecasting models}
+Four baselines produce a forecast at every candidate origin, with a documented fallback when a decline fit is unavailable. Let $r_j=O_j/d_j$ be the observed calendar-day rate in a month of $d_j$ days. Persistence holds the origin rate constant: $\hat O_m=r_{\rm origin}d_m$. The trailing-three baseline averages the origin and two exact prior calendar-month rates, requiring all three valid months, then multiplies by each future month's day count. It otherwise falls back to persistence. A reported zero is a valid rate of zero in both methods.
+
+Exponential and Arps hyperbolic decline use the standard functional forms \cite{arps1945}:
+\begin{align}
+q_{\exp}(t)&=q_0 e^{-Dt}, & q_{\rm hyp}(t)&=\frac{q_0}{(1+bDt)^{1/b}}.\label{eq:decline}
+\end{align}
+$t$ is a calendar-month offset from the first fitted month; $q$ and $q_0$ are barrels per calendar day, $D$ is nominal decline per month, and $b$ is the hyperbolic exponent. The project implementation uses bounded SciPy nonlinear least squares on positive valid daily rates in the latest 12 calendar months through the origin. Exponential requires at least four positive months; hyperbolic requires six. The fitted bounds are $0.001\leq q_0\leq100{,}000$ bbl/day and $0\leq D\leq0.5$ per month; hyperbolic adds $0.05\leq b\leq2.0$. A zero-oil origin skips decline fitting. Insufficient history or fitting failure triggers the complete trailing-three mean, else persistence. Zero months are excluded from the positive-rate fit rather than replaced with a small positive number, which can overpredict persistent shut-ins.
+
+The fitted daily rate at each target-month offset is multiplied by that month\textquotesingle s actual number of calendar days and summed over the target months. This is a monthly point-rate approximation, not continuous within-month integration. The gap imposed by report availability is skipped; no target barrels are assigned to that interval. These explicit decisions matter when comparing models on 3-, 6-, and 12-month cumulative volumes.
+
+\sect{Machine learning models}
+For each horizon, a direct XGBoost model estimates $Y_{i,H}$ from the point-in-time feature vector $x_i$; a hybrid model estimates the residual from the exponential baseline $\hat Y^{\exp}_{i,H}$:
+\begin{equation}
+\hat Y^{\rm direct}_{i,H}=\max(0,f_H(x_i)),\qquad
+\hat Y^{\rm hybrid}_{i,H}=\max\bigl(0,\hat Y^{\exp}_{i,H}+g_H(x_i,\hat Y^{\exp}_{i,H})\bigr).
+\label{eq:xgb}
+\end{equation}
+XGBoost is a regularized gradient-boosted tree system \cite{chen2016}. Six separate horizon/approach models were trained. The reproducible search used three shallow histogram-tree configurations per model (depths 3--5, learning rates 0.03 or 0.05), seed 42, and validation MAE with early stopping. Fitting used train labels only; category vocabularies came from train, and missing numeric features stayed missing. The selected models were direct at 3 and 6 months and hybrid at 12 months. Validation was used for selection and is therefore an optimistic performance estimate.
+
+
+\sect{Results}
+\subsection*{Primary held-out accuracy}
+Table~\ref{tab:primary} gives the preselected models. Each row compares the selected model with exponential decline on the same complete test origins. For actual $y_i$ and prediction $\hat y_i$, MAE is $n^{-1}\sum|\hat y_i-y_i|$, RMSE is $\sqrt{n^{-1}\sum(\hat y_i-y_i)^2}$, WAPE is $100\sum|\hat y_i-y_i|/\sum y_i$, and signed bias is $100\sum(\hat y_i-y_i)/\sum y_i$. The relative MAE reduction is $100(1-\mathrm{MAE}_{\rm selected}/\mathrm{MAE}_{\exp})$. Positive signed bias denotes overforecast. All volumes below are cumulative barrels per well-origin.
+
+\begin{table}[H]\centering\small
+\caption{Frozen primary selection on the 2024--2025 test set. ``Reduction'' is relative to the exponential baseline on identical origins. Rounded values match saved evaluation metrics.}\label{tab:primary}
+\begin{tabular}{@{}lrrrrrr@{}}\toprule
+Horizon / selected model & Origins & Wells & MAE & RMSE & WAPE & Reduction \\ \midrule
+3 mo / direct & 87,288 & 4,222 & 2,334 & 4,796 & 30.1\% & 35.1\% \\
+6 mo / direct & 74,536 & 4,169 & 4,227 & 8,364 & 28.8\% & 44.3\% \\
+12 mo / hybrid & 49,675 & 4,035 & 7,599 & 14,624 & 28.3\% & 55.4\% \\
+\midrule
+3 mo / exponential & 87,288 & 4,222 & 3,594 & 9,193 & 46.4\% & --- \\
+6 mo / exponential & 74,536 & 4,169 & 7,591 & 19,587 & 51.7\% & --- \\
+12 mo / exponential & 49,675 & 4,035 & 17,044 & 44,192 & 63.5\% & --- \\ \bottomrule
+\end{tabular}
+\end{table}
+
+The selected models\textquotesingle{} signed test biases are +6.7\%, +8.5\%, and +7.9\% at 3, 6, and 12 months. Figure~\ref{fig:overall} displays exponential decline and both XGBoost approaches at each horizon; the other three baselines are reported in the frozen evaluation artifacts. The unselected 6-month hybrid posted a lower test MAE (4,141 bbl) than the preselected direct model (4,227 bbl). This observation does not change the validation-fixed primary comparison; using it to switch models would reuse the held-out test for selection.
+
+\begin{figure}[H]\centering
+\includegraphics[width=.98\linewidth]{figures/overall_accuracy_review.pdf}
+\caption{Held-out well-origin MAE and WAPE for exponential decline, direct XGBoost and hybrid XGBoost on identical eligible origins within each horizon. Outlined bars mark the validation-selected approach: direct at 3 and 6 months, hybrid at 12 months. Replotted from frozen evaluation metrics; persistence, trailing-three mean and hyperbolic results remain in the evaluation artifact.}\label{fig:overall}
+\end{figure}
+
+
+\subsection*{Paired uncertainty and portfolio aggregation}
+The paired quantity is the exponential model\textquotesingle s absolute error minus the selected model\textquotesingle s absolute error at the same origin. The saved evaluation uses 1,000 two-way resamples by well and circular target-start calendar blocks (base seed 20261230, with horizon-specific offsets), addressing repeated wells and overlapping target windows approximately. Mean improvements (95\% intervals) are 1,260 [977, 1,585] bbl at 3 months, 3,363 [2,585, 4,110] at 6 months, and 9,445 [7,965, 10,941] at 12 months. All intervals are above zero; their validity depends on the resampling design. Twelve-month test targets have only 13 distinct start months, making calendar uncertainty especially approximate.
+
+\begin{figure}[H]\centering
+\includegraphics[width=.88\linewidth]{figures/paired_improvement_review.pdf}
+\caption{Paired held-out MAE improvement versus exponential decline in thousand bbl per origin. Direct XGBoost is the selected 3- and 6-month approach; hybrid XGBoost is selected at 12 months. Error bars are the saved 95\% two-way bootstrap intervals. Replotted from frozen evaluation artifacts.}\label{fig:ci}
+\end{figure}
+
+Portfolio WAPE first sums predicted and actual cumulative barrels across wells for each target-start month, takes the absolute net error for each month, and divides the sum of these monthly net errors by total actual barrels. This measures aggregate volume error after cross-well cancellation, not mean well accuracy. At 3, 6, and 12 months, selected-model portfolio WAPE is 7.0\%, 8.5\%, and 7.9\%, versus exponential 8.7\%, 13.2\%, and 22.0\%. Signed aggregate biases remain positive at the same horizons. Differences between individual WAPE and portfolio WAPE reflect cancellation and should not obscure poorly predicted wells.
+
+\begin{figure}[H]\centering
+\includegraphics[width=.90\linewidth]{figures/portfolio_volumes_review.pdf}
+\caption{Held-out \emph{portfolio production volumes}: actual, exponential-decline forecast and validation-selected XGBoost forecast, summed across eligible wells by first target month. Direct XGBoost is selected at 3 and 6 months; hybrid XGBoost at 12 months. The vertical axis is million cumulative bbl per forecast-origin portfolio, and target windows overlap. The 3-, 6- and 12-month series have 22, 19 and 13 target-start months, respectively. Replotted from frozen evaluation artifacts.}\label{fig:portfolio}
+\end{figure}
+
+\noindent\fcolorbox{badlands}{pale}{\parbox{\dimexpr\linewidth-2\fboxsep-2\fboxrule}{\textbf{12-month planning view \textbar{} 4,035 wells, 49,675 origins.} The validation-selected hybrid XGBoost has \textbf{7,599 bbl well-origin MAE}, compared with 17,044 bbl for exponential decline (55.4\% lower). After summing forecast and actual cumulative barrels across wells by first target month, its \textbf{portfolio WAPE is 7.9\%}, compared with 22.0\% for exponential. Portfolio WAPE reflects cancellation across wells and 13 overlapping target-start windows; it is not a typical individual-well error or a non-overlapping annual production error.}}
+
+
+\subsection*{Performance by age, volume, and first-observed year}
+Large mean gains concentrate in younger observed ages. At 3 months and ages 0--5, direct XGBoost MAE is 11,688 bbl versus exponential 27,490 bbl (3,728 origins). At ages 36+, exponential performs better: 1,342 versus 1,447 bbl for direct (60,491 origins). The same reversal appears at 6 months for ages 36+ (2,621 versus 2,714 bbl; 51,256 origins). At 12 months, hybrid remains lower than exponential in the 36+ group (4,978 versus 5,402 bbl; 33,675 origins). These descriptive slices are not separately selected model policies.
+
+\begin{figure}[H]\centering
+\includegraphics[width=.94\linewidth]{figures/age_accuracy_review.pdf}
+\caption{Held-out MAE by \emph{observed} well-age segment. Each panel compares exponential decline with the validation-selected approach: direct XGBoost at 3 and 6 months, hybrid XGBoost at 12 months. Age starts at first observed positive Bakken oil; segment counts differ by horizon. Replotted from frozen metrics.}\label{fig:ageaccuracy}
+\end{figure}
+
+Origin volume exposes a separate failure mode. For zero-oil origins, the selected models\textquotesingle{} WAPE is 122.2\% at 3 months (4,054 origins), 102.0\% at 6 months (3,326), and 89.5\% at 12 months (1,966); these origins can include temporary interruptions followed by recovery. At 3 months, WAPE is 50.4\% for positive origin oil under 1,000 bbl (26,258 origins) and 22.9\% for 5,000+ bbl (13,624). Across first-observed vintages, 3-month direct WAPE ranges from 42.7\% for 2016 origins to 24.8\% for 2023; later vintages have different ages, volumes, calendar exposures, and sample sizes. Such comparisons cannot isolate a vintage effect. Full segmented metrics reside in the final evaluation artifact.
+
+\subsection*{Representative forecasts and generalization}
+Figure~\ref{fig:cases} shows wells selected near the tenth and ninetieth percentiles of well-level 3-month WAPE, each with 22 test origins. The lower-error example has 13.99\% WAPE across 89,815 actual cumulative barrels; the higher-error example has 87.06\% across 35,075. These are illustrative trajectories, not random cases or uncertainty bounds. They show that a favorable aggregate result can coexist with materially poor individual-well forecasts.
+
+\begin{figure}[H]\centering
+\includegraphics[width=.94\linewidth]{figures/representative_cases_review.pdf}
+\caption{Representative lower- and higher-error wells for the validation-selected \emph{3-month direct XGBoost} model, selected by well-level test WAPE (P10 and P90). Each has 22 origins. Lines show actual, exponential-decline and direct-XGBoost cumulative oil in thousand bbl. Replotted from saved predictions and case selections.}\label{fig:cases}
+\end{figure}
+
+The selected models\textquotesingle{} validation WAPE is 30.8\%, 28.3\%, and 25.9\% versus test 30.1\%, 28.8\%, and 28.3\% at 3, 6, and 12 months. Validation MAE is 2,973, 5,071, and 8,363 bbl; test MAE is 2,334, 4,227, and 7,599 bbl. Similar WAPE does not prove stable prospective behavior: the periods have different origin months, cohort composition, and 12-month sample sizes (3,210 validation versus 49,675 test), and validation also selected the models.
+
+\subsection*{Separate sensitivity: validation-label availability}
+Under the assumed 45-day reporting delay, the last complete validation labels end in December 2023 and would be available on 14 February 2024. The earliest eligible test forecast was issued on 15 December 2023. Thus the full validation set used for model selection would not have been available for some early test issue dates. A separate post-hoc timing sensitivity retains only saved test forecasts with issue dates \emph{after} 14 February 2024; the first retained issue date is 16 March 2024. It applies the same restriction to every method within each horizon and neither retrains nor changes selections. Table~\ref{tab:timing} reports the fixed selected models and exponential comparators on these later origins. The frozen full-test results above remain primary.
+
+\begin{table}[H]\centering\small
+\caption{Post-hoc timing sensitivity with validation-selected models fixed. MAE is bbl per well-origin; portfolio WAPE aggregates cumulative volumes by target-start month. Reductions use the exponential comparator on identical retained origins. These are descriptive subset results, with no new confidence interval.}\label{tab:timing}
+\begin{tabular}{@{}llrrrrr@{}}\toprule
+Horizon & Selected & Origins & Wells & MAE & Exp. MAE & Portfolio WAPE \\ \midrule
+3 mo & Direct & 76,133 & 4,221 & 2,309 & 3,447 & 7.1\% \\
+6 mo & Direct & 63,425 & 4,169 & 4,221 & 7,286 & 9.0\% \\
+12 mo & Hybrid & 38,634 & 4,022 & 7,596 & 16,330 & 8.2\% \\ \bottomrule
+\end{tabular}
+\end{table}
+The corresponding MAE reductions are 33.0\%, 42.1\%, and 53.5\%; the 12-month exponential portfolio WAPE is 21.1\% on this restricted subset. The sensitivity removes 11,155, 11,111, and 11,041 early test origins, respectively. It addresses model-selection timing only. Revised historical workbook values and actual release dates remain unavailable; full methods and all six model/baseline results per horizon are in the accompanying timing audit.
+
+
+\sect{Discussion and business implications}
+The frozen comparison supports using point-in-time tabular models as an additional forecasting benchmark for eligible existing wells, especially near the beginning of their observed production histories. Direct XGBoost is conceptually simple for cumulative 3- and 6-month targets; the 12-month hybrid retains a decline reference while learning systematic residuals. The exponential baseline remains useful because it is interpretable, cheap to refit, and at some older-well short horizons more accurate than the preselected direct model. A practical workflow could monitor both forecasts, their disagreements, fit/fallback flags, and recent reporting status before acting on an individual well.
+
+The reported portfolio results suggest aggregate planning value, but they do not imply equivalent well-level reliability. Operational use should separate mature, stable wells from interrupted or zero-origin wells and present error distributions rather than one average. A model can be used to prioritize review, set a planning range, or benchmark an engineering forecast; none of those uses establishes economic benefit without decision thresholds, prices, costs, and a prospective trial. Operator and field labels are historical descriptors, not causal inputs or evidence of operator quality.
+
+\sect{Limitations and future research}
+\begin{itemize}
+\item \textbf{Historical revisions.} DMR warns that amended Excel files may differ from earlier PDF reports \cite{dmrindex}. This project has current historical workbook snapshots, not archived issue-time vintages. The 45-day offset enforces calendar ordering but cannot guarantee that every feature value was available exactly as stored at the assumed issue date.
+\item \textbf{Reporting, selection timing, and completeness.} Forty-five days is an explicit assumption, not a verified timestamp for each monthly file. The full validation labels would arrive after some early test issue dates under that assumption; the later-issue sensitivity is reported separately. Complete target windows select continuously valid reporters; missing rows, invalid months, and pool changes can exclude difficult cases. A reported zero is observed and distinct from an absent month.
+\item \textbf{Population and classification.} The 2015 start gap limits first-ever history verification. Exact \texttt{BAKKEN} pool selection is narrower than all Bakken/Three Forks geological completions. Repeated APIs across time are handled at the pool-month level, and conflicting rows outside this cohort remain unresolved in silver.
+\item \textbf{Generalizability.} The test evaluates later origins for an existing-well cohort under one state reporting system. It does not establish accuracy for new wells, other basins, future operating regimes, or prospective revisions. Repeated well origins and overlapping target windows make uncertainty design important; the 12-month calendar sample is small.
+\end{itemize}
+Next research should obtain archived report vintages and actual release dates, run a prospective shadow forecast, study interruption and restart states explicitly, and test other pool definitions and external operating covariates where their provenance is reliable. Any revised eligibility or model policy needs a new holdout period.
+
+\sect{Conclusion}
+On frozen 2024--2025 test origins, validation-selected direct XGBoost at 3 and 6 months and hybrid XGBoost at 12 months reduced MAE against exponential decline by 35.1\%, 44.3\%, and 55.4\%. Paired confidence intervals for mean absolute-error improvement exclude zero under the saved resampling design. These results are conditional on the exact Oil-sheet Bakken cohort, complete observed targets, and historically revised source workbooks. The evidence favors an additional machine-learning benchmark for this retrospective population, with decline analysis and data-quality review remaining central to responsible well-level forecasting.
+
+\clearpage
+\begin{thebibliography}{9}\setlength{\itemsep}{3pt}
+\bibitem{dmrindex} North Dakota Department of Mineral Resources, Oil and Gas Division. \emph{Monthly Production Report Index}. \url{https://www.dmr.nd.gov/oilgas/mprindex.asp}. Accessed 30 December 2026.
+\bibitem{dmrform5} North Dakota Department of Mineral Resources, Oil and Gas Division. \emph{Oil Production Report, Form 5 (SFN 5750)}. Form dated March 2004. \url{https://www.dmr.nd.gov/oilgas/rules/forms/form5.PDF}. Accessed 30 December 2026.
+\bibitem{dmrform5b} North Dakota Department of Mineral Resources, Oil and Gas Division. \emph{Gas Production Report, Form 5B (SFN 5655)}. Form dated March 2000. \url{https://www.dmr.nd.gov/oilgas/rules/forms/form5B.PDF}. Accessed 30 December 2026.
+\bibitem{arps1945} J. J. Arps. ``Analysis of Decline Curves.'' \emph{Transactions of the AIME}, 160(1):228--247, 1945. DOI: \href{https://doi.org/10.2118/945228-G}{10.2118/945228-G}.
+\bibitem{chen2016} T. Chen and C. Guestrin. ``XGBoost: A Scalable Tree Boosting System.'' In \emph{Proceedings of the 22nd ACM SIGKDD International Conference on Knowledge Discovery and Data Mining}, pp. 785--794, 2016. DOI: \href{https://doi.org/10.1145/2939672.2939785}{10.1145/2939672.2939785}.
+\bibitem{badlands2026} Badlands Analytics. \emph{Bakken production project reports and evaluation artifacts}. Accompanying project repository, \texttt{reports/}, 2026. Protocol lock: \nolinkurl{reports/final_evaluation_lock.json}.
+\end{thebibliography}
+\end{document}

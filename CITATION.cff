@@ -1,0 +1,17 @@
+cff-version: 1.2.0
+message: >-
+  If you use the software, please cite this repository. For research findings,
+  cite the Badlands Analytics technical white paper linked in the README.
+type: software
+title: Bakken Production Forecasting
+authors:
+  - family-names: Lonneman
+    given-names: Daniel
+    affiliation: Badlands Analytics
+version: 0.1.0
+repository-code: https://github.com/BadlandsAnalyticsLLC/bakken-production-forecasting
+license: MIT
+url: https://badlandsanalytics.com/bakken-forecasting
+abstract: >-
+  Reproducible North Dakota monthly production data processing and retrospective
+  Bakken oil well forecasting comparison using decline curves and XGBoost.

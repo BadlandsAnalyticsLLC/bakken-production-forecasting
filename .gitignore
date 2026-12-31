@@ -1,0 +1,60 @@
+# Local Python environments, caches, build outputs and editor state
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+.ipynb_checkpoints/
+.DS_Store
+*.egg-info/
+build/
+dist/
+
+# Credentials and machine-specific configuration
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+credentials.json
+secrets.json
+config.local.*
+*.local.toml
+
+# Immutable downloads, derived tables, predictions and trained models stay local
+data/raw/**
+data/interim/**
+data/processed/**
+models/**
+!data/raw/.gitkeep
+!data/interim/.gitkeep
+!data/processed/.gitkeep
+!models/.gitkeep
+*.parquet
+*.xlsx
+
+# Runtime logs, generated coverage, interactive charts and vendor JS
+*.log
+reports/historical_download_coverage.json
+reports/publication_readiness.md
+reports/private/
+reports/figures/**/*.html
+reports/figures/*.html
+reports/figures/**/plotly.min.js
+reports/figures/plotly.min.js
+
+# White-paper build products and preserved, local-only original
+reports/whitepaper/original/
+reports/whitepaper/main.pdf
+reports/whitepaper/badlands_analytics_bakken_forecasting.pdf
+reports/whitepaper/figures/test_*.png
+reports/whitepaper/*.aux
+reports/whitepaper/*.out
+reports/whitepaper/*.toc
